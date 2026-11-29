@@ -58,8 +58,6 @@ class OpenAICompatAdapter:
             body["seed"] = seed
         if json_schema:
             body["response_format"] = {"type": "json_object"}
-            if "qwen3" in self.model.lower() or "11434" in self.base_url:
-                body["reasoning_effort"] = "none"
         try:
             r = httpx.post(f"{self.base_url}/chat/completions", json=body, headers=self._headers(), timeout=self.timeout)
             r.raise_for_status()
