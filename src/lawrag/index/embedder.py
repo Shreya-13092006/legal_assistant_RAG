@@ -65,7 +65,10 @@ class SentenceTransformerEmbedder:
                 "--index-url https://download.pytorch.org/whl/cpu && pip install sentence-transformers") from exc
         torch.set_num_threads(cfg.threads)
         t0 = time.perf_counter()
-        self.model = SentenceTransformer(cfg.model, revision=cfg.revision, device="cpu")
+        try:
+            self.model = SentenceTransformer(cfg.model, revision=cfg.revision, device="cpu", local_files_only=True)
+        except Exception:
+            self.model = SentenceTransformer(cfg.model, revision=cfg.revision, device="cpu")
         self.load_seconds = time.perf_counter() - t0
         self.model_id = cfg.model
         self.revision = cfg.revision

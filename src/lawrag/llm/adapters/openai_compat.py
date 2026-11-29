@@ -58,11 +58,16 @@ class OpenAICompatAdapter:
             body["seed"] = seed
         if json_schema:
             body["response_format"] = {"type": "json_object"}
+            if "qwen3" in self.model.lower() or "11434" in self.base_url:
+                body["reasoning_effort"] = "none"
         try:
             r = httpx.post(f"{self.base_url}/chat/completions", json=body, headers=self._headers(), timeout=self.timeout)
             r.raise_for_status()
         except httpx.TimeoutException as exc:
             raise LLMTimeout(str(exc)) from exc
+        except httpx.HTTPStatusError as exc:
+            detail = exc.response.text.strip()[:300]
+            raise LLMError(f"openai-compatible request failed ({exc.response.status_code}): {detail or exc}") from exc
         except httpx.HTTPError as exc:
             raise LLMError(f"openai-compatible request failed: {exc}") from exc
         d = r.json()

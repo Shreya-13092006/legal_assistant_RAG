@@ -1,15 +1,18 @@
 /* NyayaGraph Frontend Application */
 (() => {
   const STORAGE_KEY = "nyayagraph.history.v1";
+  const THEME_KEY = "nyayagraph.theme";
 
   const state = {
     view: "research",
     act: "IPC",
+    theme: document.documentElement.getAttribute("data-theme") || "light",
     lastResponse: null,
     history: loadHistory(),
     health: null,
     timerId: null,
     loadingStart: 0,
+    menuOpen: false,
   };
 
   // ==================== UTILITIES ====================
@@ -93,7 +96,96 @@
     }
   }
 
-  // ==================== NAVIGATION ====================
+  // ==================== THEME CONTROLLER ====================
+  function applyTheme(theme, persist = true) {
+    const next = theme === "dark" ? "dark" : "light";
+    state.theme = next;
+    document.documentElement.setAttribute("data-theme", next);
+    if (persist) {
+      try {
+        localStorage.setItem(THEME_KEY, next);
+      } catch {
+        // Ignore storage errors
+      }
+    }
+
+    const isDark = next === "dark";
+    const toggleBtn = $("#theme-toggle");
+    const toggleLabel = $("#theme-label");
+    const overlayText = $("#overlay-theme-text");
+
+    if (toggleBtn) {
+      toggleBtn.setAttribute("aria-pressed", String(isDark));
+      toggleBtn.setAttribute("aria-label", isDark ? "Switch to light mode" : "Switch to dark mode");
+      toggleBtn.title = isDark ? "Switch to Editorial Light" : "Switch to Obsidian Dark";
+    }
+    if (toggleLabel) toggleLabel.textContent = isDark ? "Light" : "Dark";
+    if (overlayText) overlayText.textContent = isDark ? "Switch to Light Mode" : "Switch to Dark Mode";
+  }
+
+  function toggleTheme() {
+    applyTheme(state.theme === "dark" ? "light" : "dark", true);
+  }
+
+  $("#theme-toggle")?.addEventListener("click", toggleTheme);
+  $("#overlay-theme-btn")?.addEventListener("click", () => {
+    toggleTheme();
+    setMenuOpen(false);
+  });
+
+  // ==================== INTERSECTION OBSERVER REVEALS ====================
+  let revealObserver = null;
+
+  function initReveals() {
+    const targets = $$(".reveal");
+    if (!("IntersectionObserver" in window)) {
+      targets.forEach((el) => el.classList.add("is-visible"));
+      return;
+    }
+    revealObserver = new IntersectionObserver(
+      (entries) => {
+        entries.forEach((entry) => {
+          if (entry.isIntersecting) {
+            entry.target.classList.add("is-visible");
+            revealObserver.unobserve(entry.target);
+          }
+        });
+      },
+      { threshold: 0.06, rootMargin: "0px 0px -24px 0px" }
+    );
+    observeActiveReveals();
+  }
+
+  function observeActiveReveals() {
+    const activeView = $(`.view#view-${state.view}`);
+    if (!activeView) return;
+    const nodes = $$(".reveal", activeView);
+    nodes.forEach((el, idx) => {
+      if (el.classList.contains("hidden")) return;
+      el.style.transitionDelay = `${Math.min(idx * 55, 240)}ms`;
+      if (revealObserver) {
+        revealObserver.observe(el);
+      } else {
+        el.classList.add("is-visible");
+      }
+    });
+  }
+
+  // ==================== FLUID ISLAND & OVERLAY NAVIGATION ====================
+  function setMenuOpen(open) {
+    state.menuOpen = open;
+    const btn = $("#menu-toggle");
+    const overlay = $("#mobile-overlay");
+    if (!btn || !overlay) return;
+    btn.classList.toggle("is-open", open);
+    btn.setAttribute("aria-expanded", String(open));
+    overlay.classList.toggle("is-open", open);
+    overlay.setAttribute("aria-hidden", String(!open));
+    document.body.style.overflow = open ? "hidden" : "";
+  }
+
+  $("#menu-toggle")?.addEventListener("click", () => setMenuOpen(!state.menuOpen));
+
   function switchView(name) {
     state.view = name;
     $$(".nav-tab").forEach((btn) => {
@@ -101,13 +193,29 @@
       btn.classList.toggle("is-active", active);
       btn.setAttribute("aria-pressed", String(active));
     });
-    $$(".view").forEach((sec) => {
-      sec.classList.toggle("is-active", sec.id === `view-${name}`);
+    $$(".overlay-link").forEach((btn) => {
+      btn.classList.toggle("is-active", btn.dataset.view === name);
     });
+    $$(".view").forEach((sec) => {
+      const active = sec.id === `view-${name}`;
+      sec.classList.toggle("is-active", active);
+      if (active) {
+        $$(".reveal", sec).forEach((el) => el.classList.remove("is-visible"));
+      }
+    });
+    if (state.menuOpen) setMenuOpen(false);
+    requestAnimationFrame(() => observeActiveReveals());
   }
 
   $$(".nav-tab").forEach((btn) => {
     btn.addEventListener("click", () => switchView(btn.dataset.view));
+  });
+  $$(".overlay-link").forEach((btn) => {
+    btn.addEventListener("click", () => switchView(btn.dataset.view));
+  });
+  $("#brand-home")?.addEventListener("click", (e) => {
+    e.preventDefault();
+    switchView("research");
   });
 
   // ==================== HEALTH TELEMETRY ====================
@@ -164,35 +272,35 @@
     const froms = (m.from_uids && m.from_uids.length ? m.from_uids : ["—"]).slice(0, 3);
     const tos = (m.to_uids && m.to_uids.length ? m.to_uids : ["—"]).slice(0, 3);
     const rows = Math.max(froms.length, tos.length, 1);
-    const height = Math.max(76, rows * 34 + 18);
+    const height = Math.max(78, rows * 34 + 18);
     const midY = height / 2;
 
     const statusColor =
-      m.status === "verified" ? "#065F46" :
-      m.status === "disputed" ? "#92400E" :
-      m.status === "rejected" ? "#991B1B" : "#475569";
+      m.status === "verified" ? "var(--ok-fg)" :
+      m.status === "disputed" ? "var(--warn-fg)" :
+      m.status === "rejected" ? "var(--err-fg)" : "var(--ink-muted)";
 
     const leftNodes = froms.map((u, i) => {
       const y = ((i + 1) * height) / (froms.length + 1);
       return `
-        <path d="M 102 ${y} C 130 ${y}, 130 ${midY}, 148 ${midY}" fill="none" stroke="#94A3B8" stroke-width="1.5"/>
-        <rect x="6" y="${y - 13}" width="96" height="26" rx="6" fill="#FAF9F6" stroke="#CBD5E1"/>
-        <text x="54" y="${y + 4}" text-anchor="middle" font-family="JetBrains Mono, monospace" font-size="10.5" font-weight="600" fill="#0F172A">${esc(u)}</text>
+        <path d="M 102 ${y} C 130 ${y}, 130 ${midY}, 148 ${midY}" fill="none" stroke="var(--svg-edge-muted)" stroke-width="1.35"/>
+        <rect x="6" y="${y - 13}" width="96" height="26" rx="13" fill="var(--svg-node-bg)" stroke="var(--svg-node-border)"/>
+        <text x="54" y="${y + 4}" text-anchor="middle" font-family="JetBrains Mono, monospace" font-size="10.2" font-weight="600" fill="var(--svg-ink)">${esc(u)}</text>
       `;
     }).join("");
 
     const rightNodes = tos.map((u, i) => {
       const y = ((i + 1) * height) / (tos.length + 1);
       return `
-        <path d="M 252 ${midY} C 270 ${midY}, 270 ${y}, 298 ${y}" fill="none" stroke="#1E3A8A" stroke-width="1.5"/>
-        <rect x="298" y="${y - 13}" width="96" height="26" rx="6" fill="#EFF6FF" stroke="#BFDBFE"/>
-        <text x="346" y="${y + 4}" text-anchor="middle" font-family="JetBrains Mono, monospace" font-size="10.5" font-weight="600" fill="#1E3A8A">${esc(u)}</text>
+        <path d="M 252 ${midY} C 270 ${midY}, 270 ${y}, 298 ${y}" fill="none" stroke="var(--brand-primary)" stroke-width="1.35"/>
+        <rect x="298" y="${y - 13}" width="96" height="26" rx="13" fill="var(--svg-target-bg)" stroke="var(--svg-target-border)"/>
+        <text x="346" y="${y + 4}" text-anchor="middle" font-family="JetBrains Mono, monospace" font-size="10.2" font-weight="600" fill="var(--svg-target-ink)">${esc(u)}</text>
       `;
     }).join("");
 
     const hub = `
-      <rect x="148" y="${midY - 17}" width="104" height="34" rx="17" fill="#FFFFFF" stroke="${statusColor}" stroke-width="1.75"/>
-      <text x="200" y="${midY + 4}" text-anchor="middle" font-family="JetBrains Mono, monospace" font-size="10" font-weight="700" fill="${statusColor}">${esc(m.type)}</text>
+      <rect x="148" y="${midY - 16}" width="104" height="32" rx="16" fill="var(--svg-hub-bg)" stroke="${statusColor}" stroke-width="1.45"/>
+      <text x="200" y="${midY + 3.5}" text-anchor="middle" font-family="JetBrains Mono, monospace" font-size="9.8" font-weight="600" fill="${statusColor}">${esc(m.type)}</text>
     `;
 
     return `<svg class="svg-lineage" viewBox="0 0 400 ${height}" role="img" aria-label="Mapping diagram from ${esc(froms.join(', '))} to ${esc(tos.join(', '))}">${leftNodes}${rightNodes}${hub}</svg>`;
@@ -202,27 +310,27 @@
     if (outcome === "answered") {
       return `
         <span class="seal seal-answered">
-          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10Z"/><path d="m9 12 2 2 4-4"/></svg>
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.45" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10Z"/><path d="m9 12 2 2 4-4"/></svg>
           Verified Answer
         </span>`;
     }
     if (outcome === "partial") {
       return `
         <span class="seal seal-partial">
-          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><circle cx="12" cy="12" r="10"/><path d="M12 8v4"/><path d="M12 16h.01"/></svg>
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.45" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="10"/><path d="M12 8v4"/><path d="M12 16h.01"/></svg>
           Partial Answer
         </span>`;
     }
     return `
       <span class="seal seal-abstained">
-        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><circle cx="12" cy="12" r="10"/><path d="m15 9-6 6"/><path d="m9 9 6 6"/></svg>
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.45" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="10"/><path d="m15 9-6 6"/><path d="m9 9 6 6"/></svg>
         Abstained
       </span>`;
   }
 
   function statusTag(status) {
     const cls = status === "verified" ? "seal-answered" : status === "disputed" ? "seal-partial" : "mono-tag";
-    return `<span class="seal ${cls}" style="padding:2px 9px;font-size:0.72rem">${esc(status)}</span>`;
+    return `<span class="seal ${cls}" style="padding:2px 10px;font-size:0.71rem">${esc(status)}</span>`;
   }
 
   // ==================== SAFE MARKDOWN + CITATION CHIPS ====================
@@ -282,7 +390,7 @@
           ${statusTag(m.status)}
         </div>
         ${svgLineageDiagram(m)}
-        ${m.caveat ? `<div class="alert-banner alert-warn" style="margin:6px 0;padding:8px 10px;font-size:0.8rem">${esc(m.caveat)}</div>` : ""}
+        ${m.caveat ? `<div class="alert-banner alert-warn" style="margin:6px 0;padding:8px 11px;font-size:0.8rem">${esc(m.caveat)}</div>` : ""}
         ${m.change_summary ? `<div class="mapping-summary">${esc(m.change_summary)}</div>` : ""}
         ${evHtml}
         <div class="mapping-meta" style="margin-top:4px">Reviewed by <code>${esc(m.reviewed_by)}</code> on <code>${esc(m.reviewed_on)}</code></div>
@@ -358,7 +466,10 @@
   function renderQAResponse(resp) {
     state.lastResponse = resp;
     $("#ask-empty").classList.add("hidden");
-    $("#answer-panel").classList.remove("hidden");
+    const answerShell = $("#answer-shell");
+    answerShell.classList.remove("is-visible");
+    answerShell.classList.remove("hidden");
+    requestAnimationFrame(() => requestAnimationFrame(() => answerShell.classList.add("is-visible")));
 
     const v = resp.verification || {};
     const timings = resp.timings_ms || {};
@@ -392,7 +503,7 @@
     $("#drawer-checks").innerHTML = checks.length
       ? `<div class="check-grid">${checks.map((c) => `
           <div class="check-pill ${c.passed ? "check-pass" : "check-fail"}">
-            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true">${
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.45" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${
               c.passed ? '<path d="m9 12 2 2 4-4"/><circle cx="12" cy="12" r="9"/>'
                        : '<circle cx="12" cy="12" r="9"/><path d="m15 9-6 6"/><path d="m9 9 6 6"/>'
             }</svg>
@@ -456,8 +567,8 @@
 
   function focusCitation(uid) {
     const cards = $$("#rail-citations .citation-item");
-    let target = cards.find((el) => el.dataset.uid === uid) ||
-                 cards.find((el) => sectionBase(el.dataset.uid) === sectionBase(uid));
+    const target = cards.find((el) => el.dataset.uid === uid) ||
+                   cards.find((el) => sectionBase(el.dataset.uid) === sectionBase(uid));
     if (target) {
       cards.forEach((el) => el.classList.remove("is-focused"));
       target.classList.add("is-focused");
@@ -535,7 +646,7 @@
       textPane.innerHTML = `
         <div class="rail-header">
           <h2>${esc(s.uid)} — ${esc(s.title)}</h2>
-          <button type="button" class="btn-ghost" id="jump-compare-btn">Compare &rarr;</button>
+          <button type="button" class="btn-ghost-pill" id="jump-compare-btn">Compare &rarr;</button>
         </div>
         <div class="citation-meta" style="margin-bottom:12px">
           Status: <code>${esc(s.status)}</code>${src.title ? ` · Source: ${esc(src.title)}${src.page ? `, p.${src.page}` : ""}` : ""}
@@ -605,16 +716,17 @@
 
   async function runHybridSearch(query) {
     const drawer = $("#search-results-drawer");
+    const inner = $("#search-results-inner");
     drawer.classList.remove("hidden");
-    drawer.innerHTML = `<p class="muted-empty">Searching corpus via hybrid retrieval for “${esc(query)}”…</p>`;
+    inner.innerHTML = `<p class="muted-empty">Searching corpus via hybrid retrieval for “${esc(query)}”…</p>`;
     try {
       const data = await api("POST", "/search", { query, mode: "hybrid", k: 8 });
       const hits = data.candidates || [];
       if (!hits.length) {
-        drawer.innerHTML = `<p class="muted-empty">No candidate sections matched “${esc(query)}”.</p>`;
+        inner.innerHTML = `<p class="muted-empty">No candidate sections matched “${esc(query)}”.</p>`;
         return;
       }
-      drawer.innerHTML = `
+      inner.innerHTML = `
         <div class="rail-header">
           <h2>Hybrid Search Candidates</h2>
           <span class="mono-tag">${hits.length} hits</span>
@@ -622,17 +734,17 @@
         <div class="search-hit-grid">
           ${hits.map((h) => `
             <button type="button" class="hit-card" data-uid="${esc(sectionBase(h.uid))}">
-              <div class="mono-tag" style="margin-bottom:4px">${esc(h.uid)}</div>
+              <div class="mono-tag" style="margin-bottom:6px">${esc(h.uid)}</div>
               <div class="citation-meta">Score: ${Number(h.score).toFixed(4)} · Via: ${esc((h.via || []).join(", "))}</div>
             </button>
           `).join("")}
         </div>
       `;
-      $$(".hit-card", drawer).forEach((btn) => {
+      $$(".hit-card", inner).forEach((btn) => {
         btn.addEventListener("click", () => inspectStatute(btn.dataset.uid));
       });
     } catch (err) {
-      drawer.innerHTML = `<div class="alert-banner alert-danger">${esc(err.message)}</div>`;
+      inner.innerHTML = `<div class="alert-banner alert-danger">${esc(err.message)}</div>`;
     }
   }
 
@@ -657,27 +769,29 @@
     const out = $("#compare-output");
     if (!left) return;
 
-    out.innerHTML = `<p class="muted-empty">Generating side-by-side redline diff…</p>`;
+    out.innerHTML = `<div class="bezel-shell"><div class="bezel-core panel-card"><p class="muted-empty">Generating side-by-side redline diff…</p></div></div>`;
     try {
       const data = await api("POST", "/compare", { left_uid: left, right_uid: right || null });
       const note = data.note ? `<div class="alert-banner alert-warn">${esc(data.note)}</div>` : "";
       const pairs = (data.pairs || []).map((p) => `
-        <div class="compare-pair">
-          ${p.mapping ? mappingCardHtml(p.mapping) : ""}
-          <div class="split-two" style="margin-top:12px">
-            ${[["left", p.left], ["right", p.right]].map(([side, sec]) => `
-              <div>
-                <h2 style="font-family:var(--font-serif);margin:0 0 8px">${esc(sec.uid)} — ${esc(sec.title)}</h2>
-                <div class="diff-prose">${renderDiffSegments(p.diff_segments, side)}</div>
-                ${(sec.provisions || []).filter((q) => ["explanation", "exception", "proviso"].includes(q.kind)).map((q) => `
-                  <div class="qualifier-card"><strong>${esc(q.label)}:</strong> ${esc(q.text)}</div>
-                `).join("")}
-              </div>
-            `).join("")}
+        <div class="bezel-shell" style="margin-bottom:20px">
+          <div class="bezel-core compare-pair" style="margin-bottom:0">
+            ${p.mapping ? mappingCardHtml(p.mapping) : ""}
+            <div class="split-two" style="margin-top:16px">
+              ${[["left", p.left], ["right", p.right]].map(([side, sec]) => `
+                <div>
+                  <h2 style="font-family:var(--font-serif);font-weight:500;margin:0 0 10px">${esc(sec.uid)} — ${esc(sec.title)}</h2>
+                  <div class="diff-prose">${renderDiffSegments(p.diff_segments, side)}</div>
+                  ${(sec.provisions || []).filter((q) => ["explanation", "exception", "proviso"].includes(q.kind)).map((q) => `
+                    <div class="qualifier-card"><strong>${esc(q.label)}:</strong> ${esc(q.text)}</div>
+                  `).join("")}
+                </div>
+              `).join("")}
+            </div>
           </div>
         </div>
       `).join("");
-      out.innerHTML = note + (pairs || `<p class="muted-empty">No comparison pairs returned.</p>`);
+      out.innerHTML = note + (pairs || `<div class="bezel-shell"><div class="bezel-core panel-card"><p class="muted-empty">No comparison pairs returned.</p></div></div>`);
     } catch (err) {
       out.innerHTML = `<div class="alert-banner alert-danger">${esc(err.message)}</div>`;
     }
@@ -709,6 +823,10 @@
       const checks = data.deterministic?.checks || [];
       out.innerHTML = `<div class="check-grid">${checks.map((c) => `
         <div class="check-pill ${c.passed ? "check-pass" : "check-fail"}">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.45" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${
+            c.passed ? '<path d="m9 12 2 2 4-4"/><circle cx="12" cy="12" r="9"/>'
+                     : '<circle cx="12" cy="12" r="9"/><path d="m15 9-6 6"/><path d="m9 9 6 6"/>'
+          }</svg>
           <div>
             <strong>${esc(c.check)} · ${c.passed ? "PASS" : `FAIL (${esc(c.severity)})`}</strong>
             ${c.details?.length ? `<div>${esc(c.details.join("; "))}</div>` : ""}
@@ -724,16 +842,20 @@
   const jumpInput = $("#jump-input");
 
   function openModal() {
+    if (state.menuOpen) setMenuOpen(false);
     if (typeof modal.showModal === "function") modal.showModal();
     jumpInput.focus();
   }
   $("#quick-jump-btn").addEventListener("click", openModal);
+  $("#overlay-jump-btn")?.addEventListener("click", openModal);
   $("#jump-close").addEventListener("click", () => modal.close());
 
   document.addEventListener("keydown", (e) => {
     if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === "k") {
       e.preventDefault();
       openModal();
+    } else if (e.key === "Escape" && state.menuOpen) {
+      setMenuOpen(false);
     }
   });
 
@@ -754,7 +876,7 @@
       resBox.innerHTML = hits.length
         ? hits.map((h) => `
             <button type="button" class="hit-card" data-uid="${esc(sectionBase(h.uid))}">
-              <div class="mono-tag">${esc(h.uid)}</div>
+              <div class="mono-tag" style="margin-bottom:4px">${esc(h.uid)}</div>
               <div class="citation-meta">Score ${Number(h.score).toFixed(4)} · Via: ${esc((h.via || []).join(", "))}</div>
             </button>`).join("")
         : `<p class="muted-empty">No matches. Try a canonical UID like <code>IPC:302</code> or <code>BNS:103</code>.</p>`;
@@ -770,6 +892,8 @@
   });
 
   // ==================== BOOT ====================
+  applyTheme(state.theme, false);
+  initReveals();
   renderHistory();
   refreshHealth();
 })();
