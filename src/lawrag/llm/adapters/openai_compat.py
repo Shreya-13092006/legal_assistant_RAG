@@ -63,6 +63,9 @@ class OpenAICompatAdapter:
             r.raise_for_status()
         except httpx.TimeoutException as exc:
             raise LLMTimeout(str(exc)) from exc
+        except httpx.HTTPStatusError as exc:
+            detail = exc.response.text.strip()[:300]
+            raise LLMError(f"openai-compatible request failed ({exc.response.status_code}): {detail or exc}") from exc
         except httpx.HTTPError as exc:
             raise LLMError(f"openai-compatible request failed: {exc}") from exc
         d = r.json()
