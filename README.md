@@ -357,7 +357,7 @@ flowchart TD
 
 Every draft passes two sequential verification stages:
 1. **Deterministic Checks (`D1–D7`)**:
-   - `D1` Cited sections exist in the graph.
+   - `D1` Cited sections exist in the graph
    - `D2` Every citation `[ACT:SECTION]` appeared in the retrieved context passed to the LLM.
    - `D3` Punishments (imprisonment years, life/death, fine amounts) match verbatim statutory text.
    - `D4` Mapping claims (`replaced`, `split`, `merged`, `omitted`) match recorded graph `Mapping` edges.
