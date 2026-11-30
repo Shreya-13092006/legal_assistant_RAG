@@ -6,7 +6,7 @@ Implementation of [`docs/SOFTWARE_DESIGN_DOCUMENT.md`](docs/SOFTWARE_DESIGN_DOCU
 
 > **Not legal advice.** “Verified” means a claim is supported by cited statutory text or recorded mapping evidence in this system, not that the legal interpretation is correct. Note that auto-extracted concordance rows in `review/approved_mappings.csv` currently carry `reviewed_by: SEED-DRAFT` and require legal-counsel review before clinical or production reliance.
 
-## Key Features
+## Key Features 
 
 - **Provision-Level Legal Knowledge Graph**: Models `Act → Chapter → Section → Provision → Chunk` hierarchies alongside explicit `Mapping` nodes (`IDENTICAL`, `MODIFIED`, `SPLIT`, `MERGED`, `PARTIAL`, `OMITTED`, `NEW`) and source provenance (`EVIDENCED_BY`, page/row citations).
 - **4-Way Hybrid Retrieval + RRF**: Combines exact-section ID lookup (`IPC:302`, `BNS:103(1)`), dense semantic search (`BAAI/bge-m3`, 1024-d), legal-tokenized BM25, and bounded 2-hop graph expansion via Reciprocal Rank Fusion.
@@ -16,7 +16,7 @@ Implementation of [`docs/SOFTWARE_DESIGN_DOCUMENT.md`](docs/SOFTWARE_DESIGN_DOCU
 
 ---
 
-## Table of Contents
+## Table of Contents. 
 
 - [Tech Stack](#tech-stack)
 - [Prerequisites](#prerequisites)
@@ -60,7 +60,7 @@ Implementation of [`docs/SOFTWARE_DESIGN_DOCUMENT.md`](docs/SOFTWARE_DESIGN_DOCU
 
 ---
 
-## Prerequisites
+## Prerequisites. 
 
 - **Python**: `3.11.x` or `3.12.x` (`pyproject.toml` enforces `>=3.11,<3.13`).
 - **Git** and **PowerShell** (Windows) or Bash (Linux/macOS).
@@ -99,7 +99,7 @@ python3.12 -m venv ~/.venvs/lawrag
 source ~/.venvs/lawrag/bin/activate
 ```
 
-### 2. Install Dependencies
+### 2. Install Dependencies. 
 
 Install `lawrag` in editable mode along with UI, dev, evaluation, PDF ingestion, and Neo4j dependencies:
 
@@ -575,7 +575,7 @@ streamlit run src/lawrag/ui/streamlit_app.py --server.port 8501 --server.address
 
 ---
 
-## Team
+## Team  
 
 Mini project, Department of Computer Science & Engineering, B.M.S. College of Engineering.
 Guide: **Ms. Pavitra**
